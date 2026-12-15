@@ -83,6 +83,19 @@ pipeline {
                     }
                 }
 
+                recordCoverage(
+                    tools: [
+                        [
+                            parser: 'JACOCO',
+                            pattern: 'target/site/jacoco/jacoco.xml'
+                        ]
+                    ],
+                    id: 'jacoco',
+                    name: 'PayGuard Code Coverage',
+                    sourceCodeRetention: 'EVERY_BUILD',
+                    failOnError: true
+                )
+
                 archiveArtifacts(
                     artifacts: 'target/site/jacoco/**',
                     allowEmptyArchive: false
