@@ -28,16 +28,30 @@ pipeline {
 
         stage('Gitleaks Secret Scan') {
             steps {
+                bat 'if not exist security-reports mkdir security-reports'
+
                 bat '''
                     docker run --rm ^
                         --mount "type=bind,source=%WORKSPACE%,target=/repo,readonly" ^
+                        --mount "type=bind,source=%WORKSPACE%/security-reports,target=/reports" ^
                         %GITLEAKS_IMAGE% ^
                         git /repo ^
                         --log-opts="--all" ^
                         --redact=100 ^
                         --verbose ^
+                        --report-format=json ^
+                        --report-path=/reports/gitleaks-report.json ^
                         --exit-code=1
                 '''
+            }
+
+            post {
+                always {
+                    archiveArtifacts(
+                        artifacts: 'security-reports/gitleaks-report.json',
+                        allowEmptyArchive: true
+                    )
+                }
             }
         }
 

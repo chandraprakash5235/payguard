@@ -71,3 +71,6 @@ logs/
 Thumbs.db
 ehthumbs.db
 desktop.ini
+
+# Generated security scan reports
+/security-reports/
