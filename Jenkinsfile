@@ -1,3 +1,4 @@
+
 pipeline {
     agent {
         label 'windows && java25 && docker && payguard'
@@ -8,7 +9,6 @@ pipeline {
         disableConcurrentBuilds()
         timeout(time: 30, unit: 'MINUTES')
         skipDefaultCheckout(true)
-
         buildDiscarder(logRotator(
             numToKeepStr: '20'
         ))
@@ -19,6 +19,7 @@ pipeline {
     }
 
     stages {
+
         stage('Checkout') {
             steps {
                 deleteDir()
@@ -67,6 +68,25 @@ pipeline {
         stage('Build and Test') {
             steps {
                 bat 'mvnw.cmd -B -ntp clean verify'
+            }
+        }
+
+        stage('Archive Coverage Reports') {
+            steps {
+                script {
+                    if (!fileExists('target/site/jacoco/jacoco.xml')) {
+                        error('JaCoCo XML coverage report is missing.')
+                    }
+
+                    if (!fileExists('target/site/jacoco/index.html')) {
+                        error('JaCoCo HTML coverage report is missing.')
+                    }
+                }
+
+                archiveArtifacts(
+                    artifacts: 'target/site/jacoco/**',
+                    allowEmptyArchive: false
+                )
             }
         }
 
