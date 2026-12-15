@@ -14,11 +14,30 @@ pipeline {
         ))
     }
 
+    environment {
+        GITLEAKS_IMAGE = 'ghcr.io/gitleaks/gitleaks:v8.24.3'
+    }
+
     stages {
         stage('Checkout') {
             steps {
                 deleteDir()
                 checkout scm
+            }
+        }
+
+        stage('Gitleaks Secret Scan') {
+            steps {
+                bat '''
+                    docker run --rm ^
+                        --mount "type=bind,source=%WORKSPACE%,target=/repo,readonly" ^
+                        %GITLEAKS_IMAGE% ^
+                        git /repo ^
+                        --log-opts="--all" ^
+                        --redact=100 ^
+                        --verbose ^
+                        --exit-code=1
+                '''
             }
         }
 
@@ -49,10 +68,16 @@ pipeline {
 
     post {
         always {
-            junit(
-                testResults: 'target/surefire-reports/*.xml',
-                allowEmptyResults: false
-            )
+            script {
+                if (fileExists('target/surefire-reports')) {
+                    junit(
+                        testResults: 'target/surefire-reports/*.xml',
+                        allowEmptyResults: false
+                    )
+                } else {
+                    echo 'JUnit reports are not available.'
+                }
+            }
         }
 
         success {
