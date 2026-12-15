@@ -305,3 +305,20 @@ PayGuard is a **software engineering portfolio and reference architecture projec
 
 - It is **not** a licensed payment processor, bank, money transmitter, or PCI-DSS / SOC 2 / AML / KYC-certified financial product.
 - Do **not** deploy or use this platform to process real monetary funds or sensitive financial data in production without full legal licensing, regulatory compliance programs, external security audits, and certified payment gateway integrations.
+
+## Continuous Integration
+
+PayGuard uses Jenkins for automated continuous integration.
+
+The pipeline performs:
+
+- GitHub source code checkout
+- Java, Git, Docker and Maven environment verification
+- Automated Maven compilation and testing
+- PostgreSQL integration testing using Testcontainers
+- JUnit test report publishing
+- JAR artifact archiving and fingerprinting
+
+Jenkins uses SCM polling every two minutes to detect source code changes.
+
+Automated security scanning and quality gates will be integrated incrementally.
