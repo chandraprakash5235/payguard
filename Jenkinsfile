@@ -16,6 +16,8 @@ pipeline {
 
     environment {
         GITLEAKS_IMAGE = 'ghcr.io/gitleaks/gitleaks:v8.24.3'
+        SONAR_PROJECT_KEY = 'payguard-ci-validation'
+        SONAR_SCANNER_VERSION = '5.5.0.6356'
     }
 
     stages {
@@ -103,6 +105,46 @@ pipeline {
             }
         }
 
+        stage('SonarQube Code Analysis') {
+            steps {
+                withSonarQubeEnv(
+                    installationName: 'PayGuard-SonarQube',
+                    credentialsId: 'payguard-ci-validation-token'
+                ) {
+                    bat '''
+                        @echo off
+                        mvnw.cmd -B -ntp ^
+                            org.sonarsource.scanner.maven:sonar-maven-plugin:%SONAR_SCANNER_VERSION%:sonar ^
+                            -Dsonar.projectKey=%SONAR_PROJECT_KEY% ^
+                            -Dsonar.host.url=http://localhost:9000 ^
+                            "-Dsonar.java.jdkHome=%JAVA_HOME%" ^
+                            -Dsonar.coverage.jacoco.xmlReportPaths=target/site/jacoco/jacoco.xml
+                    '''
+                }
+            }
+        }
+
+        stage('SonarQube Quality Gate') {
+            steps {
+                timeout(time: 5, unit: 'MINUTES') {
+                    script {
+                        def qualityGate = waitForQualityGate(
+                            abortPipeline: false,
+                            webhookSecretId: 'payguard-ci-validation-webhook-secret'
+                        )
+
+                        if (qualityGate.status != 'OK') {
+                            error(
+                                "SonarQube Quality Gate failed: ${qualityGate.status}"
+                            )
+                        }
+
+                        echo 'SonarQube Quality Gate passed successfully.'
+                    }
+                }
+            }
+        }
+
         stage('Archive Artifact') {
             steps {
                 archiveArtifacts(
@@ -133,6 +175,10 @@ pipeline {
 
         failure {
             echo 'PayGuard CI pipeline failed'
+        }
+
+        aborted {
+            echo 'PayGuard CI pipeline was aborted'
         }
     }
 }
