@@ -1,4 +1,3 @@
-
 pipeline {
     agent {
         label 'windows && java25 && docker && payguard'
@@ -21,7 +20,6 @@ pipeline {
     }
 
     stages {
-
         stage('Checkout') {
             steps {
                 deleteDir()
@@ -70,6 +68,23 @@ pipeline {
         stage('Build and Test') {
             steps {
                 bat 'mvnw.cmd -B -ntp clean verify'
+            }
+
+            post {
+                always {
+                    script {
+                        if (fileExists('target/surefire-reports')) {
+                            junit(
+                                testResults: 'target/surefire-reports/*.xml',
+                                allowEmptyResults: false
+                            )
+                        } else if (currentBuild.currentResult == 'SUCCESS') {
+                            error('JUnit test reports are missing.')
+                        } else {
+                            echo 'JUnit reports are not available because the build did not complete successfully.'
+                        }
+                    }
+                }
             }
         }
 
@@ -156,19 +171,6 @@ pipeline {
     }
 
     post {
-        always {
-            script {
-                if (fileExists('target/surefire-reports')) {
-                    junit(
-                        testResults: 'target/surefire-reports/*.xml',
-                        allowEmptyResults: false
-                    )
-                } else {
-                    echo 'JUnit reports are not available.'
-                }
-            }
-        }
-
         success {
             echo 'PayGuard CI pipeline completed successfully'
         }
