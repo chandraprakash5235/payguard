@@ -1,3 +1,4 @@
+
 pipeline {
     agent {
         label 'windows && java25 && docker && payguard'
@@ -15,7 +16,6 @@ pipeline {
 
     environment {
         GITLEAKS_IMAGE = 'ghcr.io/gitleaks/gitleaks:v8.24.3'
-        SONAR_PROJECT_KEY = 'payguard-ci-validation'
         SONAR_SCANNER_VERSION = '5.5.0.6356'
     }
 
@@ -23,7 +23,64 @@ pipeline {
         stage('Checkout') {
             steps {
                 deleteDir()
-                checkout scm
+
+                script {
+                    def scmInfo = checkout scm
+
+                    env.PAYGUARD_GIT_BRANCH =
+                        scmInfo.GIT_BRANCH ?: ''
+
+                    if (!env.PAYGUARD_GIT_BRANCH?.trim()) {
+                        error('Unable to determine the Git branch.')
+                    }
+
+                    echo "Checked out branch: ${env.PAYGUARD_GIT_BRANCH}"
+                }
+            }
+        }
+
+        stage('Configure SonarQube') {
+            steps {
+                script {
+                    def branch = env.PAYGUARD_GIT_BRANCH
+                        .trim()
+                        .replaceFirst(/^refs\/heads\//, '')
+                        .replaceFirst(/^refs\/remotes\/origin\//, '')
+                        .replaceFirst(/^origin\//, '')
+
+                    switch (branch) {
+                        case 'feature/devsecops-ci':
+                            env.SONAR_PROJECT_KEY =
+                                'payguard-ci-validation'
+
+                            env.SONAR_ANALYSIS_CREDENTIAL_ID =
+                                'payguard-ci-validation-token'
+
+                            env.SONAR_WEBHOOK_SECRET_ID =
+                                'payguard-ci-validation-webhook-secret'
+                            break
+
+                        case 'develop':
+                            env.SONAR_PROJECT_KEY =
+                                'payguard'
+
+                            env.SONAR_ANALYSIS_CREDENTIAL_ID =
+                                'payguard-sonarqube-token'
+
+                            env.SONAR_WEBHOOK_SECRET_ID =
+                                'payguard-sonarqube-webhook-secret'
+                            break
+
+                        default:
+                            error(
+                                "Unsupported CI branch: ${branch}"
+                            )
+                    }
+
+                    echo "Git branch: ${branch}"
+                    echo "SonarQube project: ${env.SONAR_PROJECT_KEY}"
+                    echo 'Branch-specific SonarQube configuration completed.'
+                }
             }
         }
 
@@ -122,19 +179,21 @@ pipeline {
 
         stage('SonarQube Code Analysis') {
             steps {
-                withSonarQubeEnv(
-                    installationName: 'PayGuard-SonarQube',
-                    credentialsId: 'payguard-ci-validation-token'
-                ) {
-                    bat '''
-                        @echo off
-                        mvnw.cmd -B -ntp ^
-                            org.sonarsource.scanner.maven:sonar-maven-plugin:%SONAR_SCANNER_VERSION%:sonar ^
-                            -Dsonar.projectKey=%SONAR_PROJECT_KEY% ^
-                            -Dsonar.host.url=http://localhost:9000 ^
-                            "-Dsonar.java.jdkHome=%JAVA_HOME%" ^
-                            -Dsonar.coverage.jacoco.xmlReportPaths=target/site/jacoco/jacoco.xml
-                    '''
+                script {
+                    withSonarQubeEnv(
+                        installationName: 'PayGuard-SonarQube',
+                        credentialsId: env.SONAR_ANALYSIS_CREDENTIAL_ID
+                    ) {
+                        bat '''
+                            @echo off
+                            mvnw.cmd -B -ntp ^
+                                org.sonarsource.scanner.maven:sonar-maven-plugin:%SONAR_SCANNER_VERSION%:sonar ^
+                                -Dsonar.projectKey=%SONAR_PROJECT_KEY% ^
+                                -Dsonar.host.url=http://localhost:9000 ^
+                                "-Dsonar.java.jdkHome=%JAVA_HOME%" ^
+                                -Dsonar.coverage.jacoco.xmlReportPaths=target/site/jacoco/jacoco.xml
+                        '''
+                    }
                 }
             }
         }
@@ -145,7 +204,7 @@ pipeline {
                     script {
                         def qualityGate = waitForQualityGate(
                             abortPipeline: false,
-                            webhookSecretId: 'payguard-ci-validation-webhook-secret'
+                            webhookSecretId: env.SONAR_WEBHOOK_SECRET_ID
                         )
 
                         if (qualityGate.status != 'OK') {
